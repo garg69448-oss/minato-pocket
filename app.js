@@ -589,10 +589,17 @@
     if (!screenApp.hidden && state.posts.length) renderHome();
   }, 60000);
 
-  // Boot: check 1-scan local QR hash (#pair=...) first, then saved localStorage
+  // Boot: check 1-scan local QR hash (#t=... or #pair=...) first, then saved localStorage
   inpRepo.value = DEFAULT_REPO;
   let pairedFromHash = false;
-  if (window.location.hash && window.location.hash.startsWith("#pair=")) {
+  if (window.location.hash && window.location.hash.startsWith("#t=")) {
+    const tok = decodeURIComponent(window.location.hash.slice(3));
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (tok) {
+      pairedFromHash = true;
+      connectWithCredentials(DEFAULT_REPO, tok);
+    }
+  } else if (window.location.hash && window.location.hash.startsWith("#pair=")) {
     try {
       let b64 = window.location.hash.slice(6).replace(/-/g, "+").replace(/_/g, "/");
       while (b64.length % 4) b64 += "=";
