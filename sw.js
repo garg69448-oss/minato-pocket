@@ -1,4 +1,4 @@
-const CACHE_NAME = "minato-pocket-v2";
+const CACHE_NAME = "minato-pocket-v3";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon-192.png"];
 
 self.addEventListener("install", (event) => {
