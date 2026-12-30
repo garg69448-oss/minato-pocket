@@ -594,7 +594,8 @@
   let pairedFromHash = false;
   if (window.location.hash && window.location.hash.startsWith("#pair=")) {
     try {
-      const b64 = window.location.hash.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+      let b64 = window.location.hash.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
       const parsed = JSON.parse(b64ToUtf8(b64));
       // Immediately clear the hash from the URL bar & history
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
