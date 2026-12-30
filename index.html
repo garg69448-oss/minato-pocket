@@ -38,7 +38,10 @@
         </div>
         <div class="field">
           <label for="inp-token">GitHub Access Token</label>
-          <input id="inp-token" type="password" placeholder="ghp_..." autocomplete="off" required />
+          <div class="pw-wrap">
+            <input id="inp-token" type="password" placeholder="ghp_..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" required />
+            <button id="btn-toggle-pw" type="button" class="pw-toggle" aria-label="Show token">Show</button>
+          </div>
           <small class="hint">Stored only in this phone's local browser storage. Never sent anywhere except api.github.com.</small>
         </div>
         <div id="auth-error" class="err-box" hidden></div>
