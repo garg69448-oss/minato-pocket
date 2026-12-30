@@ -23,6 +23,7 @@
   const authForm = document.getElementById("auth-form");
   const inpRepo = document.getElementById("inp-repo");
   const inpToken = document.getElementById("inp-token");
+  const btnTogglePw = document.getElementById("btn-toggle-pw");
   const authError = document.getElementById("auth-error");
   const btnAuthConnect = document.getElementById("btn-auth-connect");
 
@@ -501,12 +502,28 @@
     }
   });
 
-  // Auth Flow
-  authForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  function cleanToken(raw) {
+    let t = String(raw || "").trim();
+    t = t.replace(/^GITHUB_TOKEN\s*=\s*/i, "").trim();
+    t = t.replace(/^["'`]+|["'`]+$/g, "").replace(/\s+/g, "");
+    return t;
+  }
+
+  if (btnTogglePw) {
+    btnTogglePw.addEventListener("click", () => {
+      const showing = inpToken.type === "text";
+      inpToken.type = showing ? "password" : "text";
+      btnTogglePw.textContent = showing ? "Show" : "Hide";
+    });
+  }
+
+  async function connectWithCredentials(repoRaw, tokenRaw) {
     authError.hidden = true;
-    const repo = inpRepo.value.trim();
-    const token = inpToken.value.trim();
+    const repo = String(repoRaw || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+    const token = cleanToken(tokenRaw);
+    inpRepo.value = repo;
+    inpToken.value = token;
+
     if (!repo.includes("/") || !token) {
       authError.textContent = "Enter both your repo (owner/name) and GitHub token.";
       authError.hidden = false;
@@ -518,6 +535,9 @@
       const check = await fetch(`https://api.github.com/repos/${repo}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
       });
+      if (check.status === 401) {
+        throw new Error("Token rejected by GitHub (HTTP 401). Double-check for typos or scan the QR from your PC Studio.");
+      }
       if (!check.ok) throw new Error(`Access denied (HTTP ${check.status}). Check repo name & token.`);
       const rinfo = await check.json();
       state.repo = repo;
@@ -532,6 +552,12 @@
       btnAuthConnect.disabled = false;
       btnAuthConnect.querySelector("span").textContent = "Unlock Studio";
     }
+  }
+
+  // Auth Flow
+  authForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await connectWithCredentials(inpRepo.value, inpToken.value);
   });
 
   function enterApp() {
@@ -563,15 +589,32 @@
     if (!screenApp.hidden && state.posts.length) renderHome();
   }, 60000);
 
-  // Boot
+  // Boot: check 1-scan local QR hash (#pair=...) first, then saved localStorage
   inpRepo.value = DEFAULT_REPO;
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && saved.token && saved.repo) {
-      state.repo = saved.repo;
-      state.token = saved.token;
-      state.branch = saved.branch || "main";
-      enterApp();
+  let pairedFromHash = false;
+  if (window.location.hash && window.location.hash.startsWith("#pair=")) {
+    try {
+      const b64 = window.location.hash.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+      const parsed = JSON.parse(b64ToUtf8(b64));
+      // Immediately clear the hash from the URL bar & history
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (parsed && parsed.repo && parsed.token) {
+        pairedFromHash = true;
+        connectWithCredentials(parsed.repo, parsed.token);
+      }
+    } catch {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-  } catch {}
+  }
+  if (!pairedFromHash) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && saved.token && saved.repo) {
+        state.repo = saved.repo;
+        state.token = saved.token;
+        state.branch = saved.branch || "main";
+        enterApp();
+      }
+    } catch {}
+  }
 })();
