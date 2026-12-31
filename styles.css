@@ -126,14 +126,40 @@ html, body {
 .top-av { width: 42px; height: 42px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.34); object-fit: cover; }
 .top-hi { display: block; font-size: 0.98rem; font-weight: 800; color: #ffffff; }
 .top-sub { display: block; font-size: 0.74rem; color: var(--sub); }
+.top-actions { display: flex; align-items: center; gap: 8px; }
 
 .icon-circle {
   width: 42px; height: 42px; border-radius: 999px;
   border: 1px solid var(--border); background: rgba(255, 255, 255, 0.06);
   color: #ffffff; display: grid; place-items: center; cursor: pointer;
-  transition: transform 0.2s var(--spring), background-color 0.16s;
+  transition: transform 0.2s var(--spring), background-color 0.16s, border-color 0.16s;
+}
+.icon-circle.is-on {
+  background: rgba(37, 109, 255, 0.24);
+  border-color: rgba(130, 191, 255, 0.55);
+  color: #dbeafe;
 }
 .icon-circle svg { width: 18px; height: 18px; }
+
+.alert-banner {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  padding: 13px 14px; border-radius: 18px;
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(14, 21, 32, 0.92));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+.alert-banner.is-err {
+  border-color: rgba(239, 68, 68, 0.52);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.24), rgba(24, 12, 18, 0.94));
+}
+.ab-body { min-width: 0; }
+.ab-body strong { display: block; font-size: 0.84rem; color: #ffffff; margin-bottom: 2px; }
+.ab-body p { margin: 0; font-size: 0.76rem; color: #dbe5f4; line-height: 1.4; word-break: break-word; }
+.ab-close {
+  border: 0; background: rgba(255, 255, 255, 0.1); color: #ffffff;
+  width: 26px; height: 26px; border-radius: 999px; font-size: 1rem; line-height: 1;
+  cursor: pointer; flex: 0 0 auto;
+}
 .icon-circle:active { transform: scale(0.92); }
 .icon-circle.is-spinning svg { animation: spin 0.75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -308,6 +334,11 @@ html, body {
 .dc-title { margin: 0; font-size: 0.88rem; font-weight: 800; color: #ffffff; line-height: 1.3; }
 .dc-time { font-family: var(--font-mono); font-size: 0.72rem; color: #93c5fd; }
 .dc-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dc-err {
+  font-size: 0.74rem; line-height: 1.38; color: #fecaca;
+  background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.34);
+  border-radius: 11px; padding: 8px 10px; word-break: break-word;
+}
 
 .pill { font-size: 0.69rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
 .p-green { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.34); }
