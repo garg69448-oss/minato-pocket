@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "minato_pocket_creds_v1";
+  const SEEN_STATE_KEY = "minato_pocket_seen_v1";
   const DEFAULT_REPO = "garg69448-oss/minato-autopost-cloud";
 
   const state = {
@@ -29,7 +30,14 @@
 
   const toastEl = document.getElementById("toast");
   const topSyncTime = document.getElementById("top-sync-time");
+  const btnAlerts = document.getElementById("btn-alerts");
   const btnRefresh = document.getElementById("btn-refresh");
+  const alertBanner = document.getElementById("alert-banner");
+  const abTitle = document.getElementById("ab-title");
+  const abText = document.getElementById("ab-text");
+  const abClose = document.getElementById("ab-close");
+  const alertsStatusText = document.getElementById("alerts-status-text");
+  const btnTestAlert = document.getElementById("btn-test-alert");
 
   const tabs = {
     home: document.getElementById("tab-home"),
@@ -75,6 +83,148 @@
     toastEl.hidden = false;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4200);
+  }
+
+  function showAlertBanner(title, text, isError = false) {
+    if (!alertBanner) return;
+    abTitle.textContent = title;
+    abText.textContent = text;
+    alertBanner.classList.toggle("is-err", Boolean(isError));
+    alertBanner.hidden = false;
+  }
+
+  if (abClose) {
+    abClose.addEventListener("click", () => { alertBanner.hidden = true; });
+  }
+
+  function updateAlertsUI() {
+    const supported = "Notification" in window;
+    const perm = supported ? Notification.permission : "unsupported";
+    if (btnAlerts) {
+      btnAlerts.classList.toggle("is-on", perm === "granted");
+      btnAlerts.title = perm === "granted" ? "Phone alerts ON" : "Enable upload alerts";
+    }
+    if (alertsStatusText) {
+      if (!supported) alertsStatusText.textContent = "Browser notifications unavailable here (in-app alerts active)";
+      else if (perm === "granted") alertsStatusText.textContent = "Active — alerts fire on upload success & errors";
+      else if (perm === "denied") alertsStatusText.textContent = "Blocked in browser settings — allow notifications to enable";
+      else alertsStatusText.textContent = "Tap bell icon or Test Alert to enable native alerts";
+    }
+  }
+
+  async function ensureNotificationPermission() {
+    if (!("Notification" in window)) {
+      showToast("In-app alert banners are active on this device.");
+      updateAlertsUI();
+      return false;
+    }
+    if (Notification.permission === "granted") {
+      updateAlertsUI();
+      return true;
+    }
+    if (Notification.permission === "denied") {
+      showToast("Notifications are blocked in your browser settings for this site.");
+      updateAlertsUI();
+      return false;
+    }
+    try {
+      const res = await Notification.requestPermission();
+      updateAlertsUI();
+      if (res === "granted") {
+        showToast("Upload success & error alerts enabled!");
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  async function pushLocalNotification(title, body, { isError = false, url = "" } = {}) {
+    showAlertBanner(title, body, isError);
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const opts = {
+      body,
+      icon: "./icon-192.png",
+      badge: "./icon-192.png",
+      tag: isError ? "minato-err" : "minato-ok",
+      renotify: true,
+      data: { url: url || "./" },
+    };
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, opts);
+          return;
+        }
+      }
+      new Notification(title, opts);
+    } catch {}
+  }
+
+  function checkAndNotifyTransitions(posts, runs) {
+    let prev = null;
+    try {
+      prev = JSON.parse(localStorage.getItem(SEEN_STATE_KEY) || "null");
+    } catch {}
+
+    const nextMap = {};
+    for (const p of posts) {
+      nextMap[p.id] = {
+        status: p.status,
+        yt: p.youtube?.state || "",
+        ig: p.instagram?.state || "",
+      };
+    }
+    const latestRunId = runs?.[0]?.id || null;
+    const latestRunStatus = runs?.[0] ? `${runs[0].status}:${runs[0].conclusion || ""}` : "";
+
+    if (prev && prev.posts) {
+      for (const p of posts) {
+        const old = prev.posts[p.id];
+        if (!old) continue;
+        const name = postTitle(p);
+        const igErr = p.instagram?.error;
+        const ytErr = p.youtube?.error;
+
+        if ((p.instagram?.state === "published" && old.ig !== "published") || (p.youtube?.state === "published" && old.yt !== "published")) {
+          const plat = p.instagram?.state === "published" && old.ig !== "published" ? "Instagram Reel" : "YouTube Short";
+          const link = p.instagram?.live_url || p.youtube?.live_url || "";
+          pushLocalNotification(`Uploaded: ${name}`, `${plat} is now LIVE!`, { isError: false, url: link });
+        } else if (
+          (p.status === "failed" && old.status !== "failed") ||
+          (p.instagram?.state === "failed" && old.ig !== "failed") ||
+          (p.youtube?.state === "failed" && old.yt !== "failed")
+        ) {
+          const reason = igErr || ytErr || "Upload failed — check Cloud logs.";
+          pushLocalNotification(`Upload Failed: ${name}`, reason, { isError: true });
+        }
+      }
+
+      if (latestRunId && latestRunId !== prev.latestRunId && runs[0]?.conclusion === "failure") {
+        pushLocalNotification(
+          "Cloud Runner Failed",
+          `Run at ${fmtClock(runs[0].created_at)} exited with an error — check Queue / Cloud tab.`,
+          { isError: true }
+        );
+      } else if (latestRunId && latestRunId === prev.latestRunId && prev.latestRunStatus !== latestRunStatus && runs[0]?.conclusion === "failure") {
+        pushLocalNotification(
+          "Cloud Runner Failed",
+          `Run at ${fmtClock(runs[0].created_at)} exited with an error — check Queue / Cloud tab.`,
+          { isError: true }
+        );
+      }
+    } else {
+      // First load: surface any existing failed drops right away so errors are never missed
+      const failedPost = posts.find((p) => p.status === "failed" || p.instagram?.state === "failed" || p.youtube?.state === "failed");
+      if (failedPost) {
+        const reason = failedPost.instagram?.error || failedPost.youtube?.error || "Check Cloud tab for details.";
+        showAlertBanner(`Upload Error: ${postTitle(failedPost)}`, reason, true);
+      }
+    }
+
+    try {
+      localStorage.setItem(SEEN_STATE_KEY, JSON.stringify({ posts: nextMap, latestRunId, latestRunStatus }));
+    } catch {}
   }
 
   function esc(s) {
@@ -212,6 +362,12 @@
       ? `<button type="button" class="dc-del" data-del-id="${esc(p.id)}">Remove</button>`
       : "";
 
+    const errs = [
+      p.youtube?.error ? `YouTube error: ${p.youtube.error}` : "",
+      p.instagram?.error ? `Instagram error: ${p.instagram.error}` : "",
+    ].filter(Boolean);
+    const errHtml = errs.length ? `<div class="dc-err">${esc(errs.join(" · "))}</div>` : "";
+
     return `
       <div class="drop-card">
         <div class="dc-top">
@@ -220,6 +376,7 @@
         </div>
         <div class="dc-time">${esc(fmtIST(p.scheduled_at_utc))}</div>
         <div class="dc-row">${pills.join("")}</div>
+        ${errHtml}
         ${ytLink || igLink || delBtn ? `<div class="dc-actions">${ytLink}${igLink}${delBtn}</div>` : ""}
       </div>
     `;
@@ -436,11 +593,14 @@
       renderRadar();
       renderQueue();
       renderRuns();
+      checkAndNotifyTransitions(state.posts, state.runs);
 
       const nowStr = new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(new Date());
       topSyncTime.textContent = `Live · synced ${nowStr}`;
     } catch (err) {
-      showToast(err.message || "Could not reach GitHub Cloud.");
+      const msg = err.message || "Could not reach GitHub Cloud.";
+      showToast(msg);
+      showAlertBanner("Cloud Sync Error", msg, true);
     } finally {
       btnRefresh.classList.remove("is-spinning");
     }
@@ -459,10 +619,13 @@
         }
       );
       if (!resp.ok) throw new Error(`Could not start cloud check (HTTP ${resp.status})`);
-      showToast("Cloud runner triggered! Any due Reels will publish in ~30s.");
-      setTimeout(syncAll, 5000);
+      showToast("Cloud runner triggered! Checking for completion...");
+      setTimeout(syncAll, 12000);
+      setTimeout(syncAll, 45000);
+      setTimeout(syncAll, 80000);
     } catch (err) {
       showToast(err.message);
+      pushLocalNotification("Cloud Trigger Error", err.message, { isError: true });
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -570,6 +733,30 @@
   btnRunCloud.addEventListener("click", () => triggerCloudCheck(btnRunCloud));
   btnTriggerWf.addEventListener("click", () => triggerCloudCheck(btnTriggerWf));
 
+  if (btnAlerts) {
+    btnAlerts.addEventListener("click", async () => {
+      const ok = await ensureNotificationPermission();
+      if (ok) {
+        pushLocalNotification("Alerts Enabled", "Minato Pocket will notify you on upload success or errors.", { isError: false });
+      }
+    });
+  }
+  if (btnTestAlert) {
+    btnTestAlert.addEventListener("click", async () => {
+      await ensureNotificationPermission();
+      pushLocalNotification("Upload Alert Ready", "You'll see alerts like this when Reels/Shorts go live or hit an error.", { isError: false });
+    });
+  }
+
+  // Keep countdown & cloud status alerts fresh every 60s while app is open
+  setInterval(() => {
+    if (!screenApp.hidden) {
+      syncAll();
+    }
+  }, 60000);
+
+  updateAlertsUI();
+
   btnSignOut.addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY);
     state.token = "";
@@ -583,11 +770,6 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
-
-  // Keep countdown fresh every 60s while open
-  setInterval(() => {
-    if (!screenApp.hidden && state.posts.length) renderHome();
-  }, 60000);
 
   // Boot: check 1-scan local QR hash (#t=... or #pair=...) first, then saved localStorage
   inpRepo.value = DEFAULT_REPO;
