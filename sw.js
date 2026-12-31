@@ -1,4 +1,4 @@
-const CACHE_NAME = "minato-pocket-v3";
+const CACHE_NAME = "minato-pocket-v4";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -29,5 +29,21 @@ self.addEventListener("fetch", (event) => {
         return resp;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      if (targetUrl.startsWith("http")) {
+        return self.clients.openWindow(targetUrl);
+      }
+      for (const c of clients) {
+        if ("focus" in c) return c.focus();
+      }
+      return self.clients.openWindow("./");
+    })
   );
 });
